@@ -22,6 +22,7 @@ from config import (
     POLL_INTERVAL_SECONDS,
     create_required_directories,
 )
+from rbi_control_server import start_rbi_control_server, stop_rbi_control_server
 from services.db_queue_service import DbQueueService
 from services.job_manager import JobManager
 from session_manager import SessionManager
@@ -41,10 +42,15 @@ class StandaloneWorker:
         self.session_manager = SessionManager()
         self.db_queue = DbQueueService()
         self.running = False
+        self.rbi_control_server = None
 
     def start(self) -> None:
         create_required_directories()
         self.running = True
+        try:
+            self.rbi_control_server = start_rbi_control_server()
+        except Exception as exc:
+            logger.warning("Unable to start RBI Control Server: %s", exc)
         logger.info("Standalone VM Agent queue worker started with PostgreSQL Queue. Poll interval: %ss", self.poll_interval_seconds)
 
         try:
@@ -137,6 +143,8 @@ class StandaloneWorker:
 
     def stop(self) -> None:
         self.running = False
+        stop_rbi_control_server(self.rbi_control_server)
+        self.rbi_control_server = None
         logger.info("Standalone worker stopped.")
 
 

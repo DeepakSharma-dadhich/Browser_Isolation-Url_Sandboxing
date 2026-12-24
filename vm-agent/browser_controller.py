@@ -306,9 +306,8 @@ def analyze_url(
             sync_playwright().start()
         )
 
-        browser_channel = os.getenv("SANDBOX_BROWSER_CHANNEL")
-        if not browser_channel or not browser_channel.strip():
-            browser_channel = None
+        raw_channel = os.getenv("SANDBOX_BROWSER_CHANNEL")
+        configured_channel = raw_channel.strip() if raw_channel and raw_channel.strip() else None
 
         launch_args = [
             "--disable-dev-shm-usage",
@@ -331,24 +330,33 @@ def analyze_url(
             "--no-first-run",
         ]
 
-        try:
-            if browser_channel:
-                browser = playwright_instance.chromium.launch(
-                    channel=browser_channel,
-                    headless=BROWSER_HEADLESS,
-                    args=launch_args,
-                )
-            else:
-                browser = playwright_instance.chromium.launch(
-                    headless=BROWSER_HEADLESS,
-                    args=launch_args,
-                )
-        except Exception as launch_exc:
-            logger.warning("Primary browser launch with channel %s failed (%s), falling back to bundled Chromium", browser_channel, launch_exc)
-            browser = playwright_instance.chromium.launch(
-                headless=BROWSER_HEADLESS,
-                args=launch_args,
-            )
+        candidate_channels: list[str | None] = []
+        for ch in (configured_channel, None, "chrome", "msedge"):
+            if ch not in candidate_channels:
+                candidate_channels.append(ch)
+
+        browser = None
+        last_launch_exc: Exception | None = None
+        for ch in candidate_channels:
+            try:
+                if ch:
+                    browser = playwright_instance.chromium.launch(
+                        channel=ch,
+                        headless=BROWSER_HEADLESS,
+                        args=launch_args,
+                    )
+                else:
+                    browser = playwright_instance.chromium.launch(
+                        headless=BROWSER_HEADLESS,
+                        args=launch_args,
+                    )
+                break
+            except Exception as launch_exc:
+                last_launch_exc = launch_exc
+                logger.warning("Browser launch with channel %s failed (%s), trying next fallback", ch, launch_exc)
+
+        if browser is None:
+            raise last_launch_exc or RuntimeError("Unable to launch any Chromium browser channel")
 
         har_file = paths.network_dir / "traffic.har"
         context = browser.new_context(

@@ -21,6 +21,15 @@ export default function AdminConsole({ currentUser, onBackToWorkspace }) {
   // Edit Gateway State
   const [maxConcurrency, setMaxConcurrency] = useState(50);
   const [editingGateway, setEditingGateway] = useState(null);
+  const [orgDlpPolicy, setOrgDlpPolicy] = useState({
+    readOnly: false,
+    blockClipboard: true,
+    blockDownloads: true,
+    blockRightClick: true,
+    watermark: true,
+    locked: false
+  });
+  const [savingDlpPolicy, setSavingDlpPolicy] = useState(false);
 
   const getAuthHeader = () => {
     const token = localStorage.getItem("bg_jwt_token");
@@ -46,12 +55,20 @@ export default function AdminConsole({ currentUser, onBackToWorkspace }) {
         if (resp.ok) setUsers(data.data || []);
         else throw new Error(data.error || "Failed to load users");
       } else if (activeTab === "gateways") {
-        const resp = await fetch("/api/v1/admin/gateways", { headers: getAuthHeader() });
-        const data = await resp.json();
-        if (resp.ok) {
+        const [gwResp, dlpResp] = await Promise.all([
+          fetch("/api/v1/admin/gateways", { headers: getAuthHeader() }),
+          fetch("/api/v1/admin/dlp-policy", { headers: getAuthHeader() })
+        ]);
+        const data = await gwResp.json();
+        if (gwResp.ok) {
           setGatewaysData(data.data || {});
           setMaxConcurrency(data.data?.organization?.max_concurrent_scans || 50);
         } else throw new Error(data.error || "Failed to load gateways");
+
+        if (dlpResp.ok) {
+          const dlpData = await dlpResp.json();
+          if (dlpData?.data) setOrgDlpPolicy(dlpData.data);
+        }
       } else if (activeTab === "analytics") {
         const resp = await fetch("/api/v1/admin/analytics", { headers: getAuthHeader() });
         const data = await resp.json();
@@ -178,6 +195,25 @@ export default function AdminConsole({ currentUser, onBackToWorkspace }) {
       showNotification(`✓ Max concurrency limit updated to ${maxConcurrency}!`);
     } catch (err) {
       alert("Error: " + err.message);
+    }
+  };
+
+  const handleSaveDlpPolicy = async () => {
+    setSavingDlpPolicy(true);
+    try {
+      const resp = await fetch("/api/v1/admin/dlp-policy", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...getAuthHeader() },
+        body: JSON.stringify(orgDlpPolicy)
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Failed to save DLP policy");
+      if (data.data) setOrgDlpPolicy(data.data);
+      showNotification(`✓ ${data.message || "Organization RBI DLP policy updated!"}`);
+    } catch (err) {
+      alert("Error: " + err.message);
+    } finally {
+      setSavingDlpPolicy(false);
     }
   };
 
@@ -448,6 +484,72 @@ export default function AdminConsole({ currentUser, onBackToWorkspace }) {
                   Save Slots
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Organization Citrix-Style RBI DLP Policy */}
+          <div className="panel" style={{ padding: "18px 22px", borderColor: orgDlpPolicy.locked ? "rgba(245, 158, 11, 0.5)" : undefined }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "14px" }}>
+              <div>
+                <h4 style={{ margin: 0, fontSize: "1rem", color: "#f8fafc", fontWeight: 800 }}>
+                  🛡️ Organization RBI DLP & Zero-Trust Stream Policy
+                </h4>
+                <p style={{ margin: "2px 0 0", color: "#64748b", fontSize: "0.8rem" }}>
+                  Configure default Citrix-style isolation guardrails for all Remote Browser Isolation sessions. Lock to prevent analyst overrides.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingDlpPolicy}
+                onClick={handleSaveDlpPolicy}
+                style={{
+                  background: orgDlpPolicy.locked ? "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)" : "#00acf5",
+                  border: "none",
+                  color: "#ffffff",
+                  padding: "7px 16px",
+                  borderRadius: "6px",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  cursor: "pointer"
+                }}
+              >
+                {savingDlpPolicy ? "Saving..." : (orgDlpPolicy.locked ? "🔒 Save & Lock DLP Policy" : "Save DLP Policy")}
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "10px" }}>
+              {[
+                { key: "blockClipboard", label: "🔒 Block Clipboard (Copy/Paste)" },
+                { key: "blockDownloads", label: "🚫 Block Remote File Downloads" },
+                { key: "blockRightClick", label: "🖱️ Block Right-Click & Save As" },
+                { key: "readOnly", label: "👁️ Default Read-Only View Mode" },
+                { key: "watermark", label: "💧 Session Canvas Watermarking" },
+                { key: "locked", label: "🔐 Lock Policy (No Analyst Override)" }
+              ].map((item) => (
+                <label
+                  key={item.key}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    background: item.key === "locked" && orgDlpPolicy.locked ? "rgba(245, 158, 11, 0.14)" : "rgba(15, 23, 42, 0.65)",
+                    border: `1px solid ${item.key === "locked" && orgDlpPolicy.locked ? "rgba(245, 158, 11, 0.5)" : "rgba(255, 255, 255, 0.08)"}`,
+                    color: "#e2e8f0",
+                    fontSize: "0.8rem",
+                    fontWeight: 700,
+                    cursor: "pointer"
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(orgDlpPolicy[item.key])}
+                    onChange={(e) => setOrgDlpPolicy((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
             </div>
           </div>
 

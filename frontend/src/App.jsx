@@ -2441,6 +2441,7 @@ function App() {
       <LiveIsolationModal
         initialUrl={rbiTargetUrl || url || "https://example.com"}
         targetUrl={rbiTargetUrl || url || "https://example.com"}
+        currentUser={currentUser}
         onClose={() => setRbiActive(false)}
       />
     )}

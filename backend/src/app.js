@@ -17,7 +17,9 @@ const {
   launchRbiSession,
   bridgeWebSocketConnection,
   terminateRbiSession,
-  isRbiSessionActive
+  canAccessRbiSession,
+  isRbiSessionActive,
+  getOrgDlpPolicy
 } = require("./services/rbiManager.service");
 
 const { liveStreamHub } = require("./services/liveStreamHub.service");
@@ -246,7 +248,7 @@ const { enforceGateway } = require("./middleware/gatewayAuth");
  */
 app.post("/api/v1/rbi/launch", authenticateClient, enforceGateway("url_scanner", { consumeQuota: true }), async (req, res, next) => {
   try {
-    let { url, targetUrl, target, sessionId: reqSessionId } = req.body || {};
+    let { url, targetUrl, target, sessionId: reqSessionId, dlpPolicy } = req.body || {};
     let finalUrl = (url || targetUrl || target || "").toString().trim();
     if (!finalUrl) {
       finalUrl = "https://example.com";
@@ -258,7 +260,8 @@ app.post("/api/v1/rbi/launch", authenticateClient, enforceGateway("url_scanner",
     const sessionData = await launchRbiSession({
       url: finalUrl,
       sessionId,
-      orgId: req.orgId || req.user?.organizationId
+      orgId: req.orgId || req.user?.organizationId,
+      dlpPolicy
     });
     return res.status(200).json({
       success: true,
@@ -270,8 +273,25 @@ app.post("/api/v1/rbi/launch", authenticateClient, enforceGateway("url_scanner",
   }
 });
 
-app.post("/api/v1/rbi/:sessionId/terminate", (req, res) => {
-  const terminated = terminateRbiSession(req.params.sessionId);
+app.get("/api/v1/rbi/policy", authenticateClient, async (req, res, next) => {
+  try {
+    const orgId = req.orgId || req.user?.organizationId;
+    const policy = await getOrgDlpPolicy(orgId);
+    return res.status(200).json({ success: true, data: policy });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post("/api/v1/rbi/:sessionId/terminate", authenticateClient, async (req, res) => {
+  const requesterOrgId = req.orgId || req.user?.organizationId;
+  if (!canAccessRbiSession(req.params.sessionId, requesterOrgId)) {
+    return res.status(403).json({
+      success: false,
+      error: { code: "FORBIDDEN", message: "Cannot terminate an RBI session belonging to another organization." }
+    });
+  }
+  const terminated = await terminateRbiSession(req.params.sessionId);
   return res.json({ success: true, terminated });
 });
 

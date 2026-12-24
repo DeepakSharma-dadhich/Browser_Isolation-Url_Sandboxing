@@ -19,6 +19,10 @@ router.delete("/users/:userId", adminController.deleteUser);
 router.get("/gateways", adminController.getGateways);
 router.put("/gateways/:gateway", adminController.updateGateway);
 
+// Organization RBI DLP Policy
+router.get("/dlp-policy", adminController.getDlpPolicy);
+router.put("/dlp-policy", adminController.updateDlpPolicy);
+
 // Global Threat Analytics & Audit Logs
 router.get("/analytics", adminController.getAnalytics);
 router.get("/audit-logs", adminController.getAuditLogs);

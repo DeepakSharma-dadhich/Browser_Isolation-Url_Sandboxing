@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { buildAuthenticatedWsUrl } from "../utils/wsUrl";
 
 /**
  * LiveDetonationViewer
@@ -39,7 +40,12 @@ export default function LiveDetonationViewer({
   const containerRef = useRef(null);
   const tickerEndRef = useRef(null);
   const imgRef = useRef(new Image());
-  const fpsCounterRef = useRef({ count: 0, lastCheck: Date.now() });
+  const fpsCounterRef = useRef({ count: 0, lastCheck: 0 });
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
   // Countdown timer
   useEffect(() => {
@@ -254,19 +260,8 @@ export default function LiveDetonationViewer({
     if (!sessionId) return;
 
     let isMounted = true;
-    const wsHost =
-      import.meta.env.VITE_BACKEND_WS_URL ||
-      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-        ? window.location.host
-        : "browseguard-backend.onrender.com");
-    const protocol =
-      window.location.protocol === "https:" || wsHost.includes("onrender.com") ? "wss:" : "ws:";
-    const token = localStorage.getItem("bg_jwt_token");
-    const extToken = localStorage.getItem("bg_ext_token");
-    const authToken = token || extToken;
-    const tokenParam = authToken ? `?token=${encodeURIComponent(authToken)}` : "";
-    // Route to live bridge
-    const wsUrl = `${protocol}//${wsHost}/ws/live/${encodeURIComponent(sessionId)}${tokenParam}`;
+    // Route to live bridge with auth token and environment-aware host
+    const wsUrl = buildAuthenticatedWsUrl(`/ws/live/${encodeURIComponent(sessionId)}`);
 
     setConnectionStatus("connecting");
     const ws = new WebSocket(wsUrl);
@@ -304,12 +299,16 @@ export default function LiveDetonationViewer({
       fallbackImg.src = `/api/analyze/${encodeURIComponent(sessionId)}/screenshot?t=${Date.now()}`;
     }, 2500);
 
-    ws.onmessage = (event) => {
+    ws.onmessage = async (event) => {
       if (!isMounted) return;
       try {
-        const msg = JSON.parse(event.data);
+        const rawText = event.data instanceof Blob ? await event.data.text() : event.data;
+        const msg = JSON.parse(rawText);
 
         if (msg.type === "init") {
+          if (msg.dlpPolicy || msg.width) {
+            clearTimeout(fallbackTimer);
+          }
           if (msg.url) {
             setCurrentUrl(msg.url);
             setAddressBarInput(msg.url);
@@ -345,7 +344,9 @@ export default function LiveDetonationViewer({
           // Calculate FPS
           fpsCounterRef.current.count++;
           const now = Date.now();
-          if (now - fpsCounterRef.current.lastCheck >= 1000) {
+          if (!fpsCounterRef.current.lastCheck) {
+            fpsCounterRef.current.lastCheck = now;
+          } else if (now - fpsCounterRef.current.lastCheck >= 1000) {
             setFps(fpsCounterRef.current.count);
             fpsCounterRef.current.count = 0;
             fpsCounterRef.current.lastCheck = now;
@@ -377,7 +378,7 @@ export default function LiveDetonationViewer({
           setConnectionStatus("ended");
           setIsFinalizing(false);
           clearTimeout(fallbackTimer);
-          if (onComplete) onComplete(sessionId);
+          if (onCompleteRef.current) onCompleteRef.current(sessionId);
         }
       } catch (err) {
         console.warn("[LiveDetonationViewer] WS parse error:", err);
@@ -392,9 +393,7 @@ export default function LiveDetonationViewer({
 
     ws.onclose = () => {
       if (!isMounted) return;
-      if (connectionStatus !== "ended" && !isFinalizing) {
-        setConnectionStatus("ended");
-      }
+      setConnectionStatus((prev) => (prev === "ended" ? prev : "ended"));
     };
 
     return () => {
@@ -404,7 +403,7 @@ export default function LiveDetonationViewer({
         ws.close();
       }
     };
-  }, [sessionId, onComplete]);
+  }, [sessionId]);
 
   // Format seconds mm:ss
   const formatTime = (secs) => {

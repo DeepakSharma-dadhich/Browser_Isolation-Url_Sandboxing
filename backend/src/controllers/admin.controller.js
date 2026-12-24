@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { pool } = require("../config/db");
 const { DEFAULT_ORG_ID } = require("../services/analysisRepository");
+const { getOrgDlpPolicy, updateOrgDlpPolicy } = require("../services/rbiManager.service");
 
 function generateExtensionToken() {
   return `bg_ext_${crypto.randomBytes(24).toString("hex")}`;
@@ -497,6 +498,41 @@ async function getAuditLogs(req, res) {
   }
 }
 
+/**
+ * GET /api/v1/admin/dlp-policy
+ * Get organization-wide Citrix-style RBI DLP policy.
+ */
+async function getDlpPolicy(req, res) {
+  try {
+    const orgId = req.user?.organizationId || DEFAULT_ORG_ID;
+    const policy = await getOrgDlpPolicy(orgId);
+    return res.status(200).json({ success: true, data: policy });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
+/**
+ * PUT /api/v1/admin/dlp-policy
+ * Update and optionally lock organization-wide RBI DLP policy.
+ */
+async function updateDlpPolicy(req, res) {
+  try {
+    const orgId = req.user?.organizationId || DEFAULT_ORG_ID;
+    const nextPolicy = await updateOrgDlpPolicy(orgId, req.body || {});
+    await logAuditEvent(orgId, req.user?.id, "DLP_POLICY", "DLP_POLICY_UPDATED", nextPolicy);
+    return res.status(200).json({
+      success: true,
+      message: nextPolicy.locked
+        ? "Organization RBI DLP policy saved and locked across all analysts."
+        : "Organization RBI DLP policy updated.",
+      data: nextPolicy
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
 module.exports = {
   getUsers,
   createUser,
@@ -505,6 +541,8 @@ module.exports = {
   deleteUser,
   getGateways,
   updateGateway,
+  getDlpPolicy,
+  updateDlpPolicy,
   getAnalytics,
   getAuditLogs
 };
