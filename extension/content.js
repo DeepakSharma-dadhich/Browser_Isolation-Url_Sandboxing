@@ -18,8 +18,8 @@
     enableWebmailShield: true,
     customWhitelist: [],
     quarantineThreshold: 60,
-    apiUrl: "http://localhost:3000",
-    dashboardUrl: "http://localhost:5173"
+    apiUrl: "https://browseguard-backend.onrender.com",
+    dashboardUrl: "https://browser-isolation-url-sandboxing.vercel.app"
   };
 
   // Sync initial config from background worker and listen for live changes
@@ -274,7 +274,7 @@
     const titleText = isMalicious ? "Malicious Phishing Link Blocked" : "Suspicious Link Detected";
     const scoreText = `Risk Score: ${threatResult.risk_score || 75}/100`;
 
-    const dashboardBase = config.dashboardUrl || "http://localhost:5173";
+    const dashboardBase = config.dashboardUrl || "https://browser-isolation-url-sandboxing.vercel.app";
     const rbiUrl = threatResult.rbi_url || `${dashboardBase.replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}`;
     const forensicUrl = threatResult.analysis_id
       ? `${dashboardBase.replace(/\/+$/, "")}/?session=${threatResult.analysis_id}`

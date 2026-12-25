@@ -30,8 +30,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   chrome.runtime.sendMessage({ type: "GET_STATS" }, (response) => {
     if (response && response.config) {
       const cfg = response.config;
-      apiUrlEl.value = cfg.apiUrl || "http://localhost:3000";
-      dashboardUrlEl.value = cfg.dashboardUrl || "http://localhost:5173";
+      apiUrlEl.value = cfg.apiUrl || "https://browseguard-backend.onrender.com";
+      dashboardUrlEl.value = cfg.dashboardUrl || "https://browser-isolation-url-sandboxing.vercel.app";
       apiKeyEl.value = cfg.apiKey || "bg_ext_admin_live_token_777";
 
       const mode = cfg.protectionMode || "WEBMAIL_ONLY";

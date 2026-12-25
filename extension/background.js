@@ -10,8 +10,8 @@ try {
 }
 
 const DEFAULT_CONFIG = {
-  apiUrl: "http://localhost:3000",
-  dashboardUrl: "http://localhost:5173",
+  apiUrl: "https://browseguard-backend.onrender.com",
+  dashboardUrl: "https://browser-isolation-url-sandboxing.vercel.app",
   apiKey: "bg_ext_admin_live_token_777",
   protectionMode: "WEBMAIL_ONLY", // "WEBMAIL_ONLY" (Default, zero lag) | "GLOBAL"
   enableWebmailShield: true,
@@ -34,8 +34,15 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (!stored.config) {
     await chrome.storage.local.set({ config: DEFAULT_CONFIG });
   } else {
-    // Ensure all keys exist
-    await chrome.storage.local.set({ config: { ...DEFAULT_CONFIG, ...stored.config } });
+    // Auto-migrate legacy localhost defaults to the deployed cloud endpoints
+    const migrated = { ...DEFAULT_CONFIG, ...stored.config };
+    if (!stored.config.apiUrl || stored.config.apiUrl === "http://localhost:3000") {
+      migrated.apiUrl = DEFAULT_CONFIG.apiUrl;
+    }
+    if (!stored.config.dashboardUrl || stored.config.dashboardUrl === "http://localhost:5173") {
+      migrated.dashboardUrl = DEFAULT_CONFIG.dashboardUrl;
+    }
+    await chrome.storage.local.set({ config: migrated });
   }
   if (stored.threatStats) {
     threatStats = stored.threatStats;
@@ -75,7 +82,7 @@ if (chrome.contextMenus && chrome.contextMenus.onClicked) {
     }
 
     const config = await getConfig();
-    const dashboardBase = (config.dashboardUrl || "http://localhost:5173").replace(/\/+$/, "");
+    const dashboardBase = (config.dashboardUrl || DEFAULT_CONFIG.dashboardUrl).replace(/\/+$/, "");
 
     if (info.menuItemId === "bg-check-in-page") {
       if (tab && tab.id) {
@@ -261,7 +268,7 @@ async function fastCheckThroughApi(url, config) {
   // 2. Pre-flight Client Heuristics (flags raw IPs with malware droppers, port anomalies, brand impersonation)
   const clientThreat = evaluateClientHeuristics(url);
   if (clientThreat) {
-    const rbiUrl = `${(config.dashboardUrl || "http://localhost:5173").replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}&ext_token=${encodeURIComponent(config.apiKey || "bg_ext_admin_live_token_777")}`;
+    const rbiUrl = `${(config.dashboardUrl || DEFAULT_CONFIG.dashboardUrl).replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}&ext_token=${encodeURIComponent(config.apiKey || "bg_ext_admin_live_token_777")}`;
     const threatResult = {
       ...clientThreat,
       bypass: false,
@@ -280,7 +287,7 @@ async function fastCheckThroughApi(url, config) {
 
   try {
     const abortController = new AbortController();
-    const timeoutId = setTimeout(() => abortController.abort(), 3000);
+    const timeoutId = setTimeout(() => abortController.abort(), 15000);
 
     const resp = await fetch(endpoint, {
       method: "POST",
@@ -301,7 +308,7 @@ async function fastCheckThroughApi(url, config) {
         recommended_action: json.recommended_action || "ALLOW",
         bypass: json.bypass ?? (json.verdict === "SAFE"),
         reason: json.reason || "",
-        rbi_url: json.rbi_url || `${(config.dashboardUrl || "http://localhost:5173").replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}&ext_token=${encodeURIComponent(config.apiKey || "bg_ext_admin_live_token_777")}`,
+        rbi_url: json.rbi_url || `${(config.dashboardUrl || DEFAULT_CONFIG.dashboardUrl).replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}&ext_token=${encodeURIComponent(config.apiKey || "bg_ext_admin_live_token_777")}`,
         analysis_id: json.analysis_id || null
       };
 
@@ -314,13 +321,13 @@ async function fastCheckThroughApi(url, config) {
   }
 
   // If backend is offline, notify user accurately instead of falsely claiming dangerous links are safe
-  const offlineRbiUrl = `${(config.dashboardUrl || "http://localhost:5173").replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}&ext_token=${encodeURIComponent(config.apiKey || "bg_ext_admin_live_token_777")}`;
+  const offlineRbiUrl = `${(config.dashboardUrl || DEFAULT_CONFIG.dashboardUrl).replace(/\/+$/, "")}/?isolate=${encodeURIComponent(url)}&ext_token=${encodeURIComponent(config.apiKey || "bg_ext_admin_live_token_777")}`;
   return {
     verdict: "UNVERIFIED",
     risk_score: 50,
     recommended_action: "ISOLATE",
     bypass: false,
-    reason: "Control Plane unreachable (localhost:3000 offline). Open in Isolated Browser for zero-risk inspection.",
+    reason: `Control Plane unreachable (${config.apiUrl || DEFAULT_CONFIG.apiUrl}). Open in Isolated Browser for zero-risk inspection.`,
     rbi_url: offlineRbiUrl,
     isOffline: true
   };

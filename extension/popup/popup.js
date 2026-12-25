@@ -16,8 +16,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   let currentConfig = {
     protectionMode: "WEBMAIL_ONLY",
-    apiUrl: "http://localhost:3000",
-    dashboardUrl: "http://localhost:5173"
+    apiUrl: "https://browseguard-backend.onrender.com",
+    dashboardUrl: "https://browser-isolation-url-sandboxing.vercel.app"
   };
 
   function renderMode(mode) {
@@ -42,7 +42,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         renderMode(currentConfig.protectionMode);
 
         // Ping backend health
-        const apiUrl = currentConfig.apiUrl || "http://localhost:3000";
+        const apiUrl = currentConfig.apiUrl || "https://browseguard-backend.onrender.com";
         fetch(`${apiUrl}/api/v1/extension/verify`, {
           headers: { "X-Extension-Token": currentConfig.apiKey || "bg_ext_admin_live_token_777" }
         })
@@ -135,7 +135,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           resultVerdictEl.classList.add("badge-safe");
         }
 
-        const dashboardBase = config.dashboardUrl || "http://localhost:5173";
+        const dashboardBase = config.dashboardUrl || "https://browser-isolation-url-sandboxing.vercel.app";
         if (res.analysis_id) {
           resultLinkEl.href = `${dashboardBase.replace(/\/+$/, "")}/?session=${res.analysis_id}`;
         } else {

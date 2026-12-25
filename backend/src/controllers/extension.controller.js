@@ -91,10 +91,19 @@ async function verifyExtensionPairing(req, res) {
         expires_at: extSub?.expires_at || null
       },
       endpoints: {
-        api_url: "http://localhost:3000",
-        dashboard_url: "http://localhost:5173",
+        api_url: process.env.PUBLIC_API_URL || `${req.headers["x-forwarded-proto"] || req.protocol}://${req.get("host")}`,
+        dashboard_url:
+          process.env.DASHBOARD_URL ||
+          (process.env.NODE_ENV === "production"
+            ? "https://browser-isolation-url-sandboxing.vercel.app"
+            : "http://localhost:5173"),
         analyses_endpoint: "/api/v1/analyses",
-        rbi_template: "http://localhost:5173/?isolate={URL}"
+        rbi_template: `${(
+          process.env.DASHBOARD_URL ||
+          (process.env.NODE_ENV === "production"
+            ? "https://browser-isolation-url-sandboxing.vercel.app"
+            : "http://localhost:5173")
+        ).replace(/\/+$/, "")}/?isolate={URL}`
       }
     });
   } catch (err) {
@@ -164,7 +173,11 @@ async function fastCheckUrl(req, res) {
     }
 
     const hostname = parsed.hostname.toLowerCase();
-    const dashboardBase = process.env.DASHBOARD_URL || "http://localhost:5173";
+    const dashboardBase =
+      process.env.DASHBOARD_URL ||
+      (process.env.NODE_ENV === "production"
+        ? "https://browser-isolation-url-sandboxing.vercel.app"
+        : "http://localhost:5173");
     const rbiUrl = `${dashboardBase.replace(/\/+$/, "")}/?isolate=${encodeURIComponent(rawUrl)}`;
 
     // 1. Static Heuristics (Immediate Flagging)
